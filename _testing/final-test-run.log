@@ -1,0 +1,121 @@
+===== LEAD INTAKE =====
+## lead: hot (budget, special chars in company)
+{"ok":true,"message":"Thanks! We received your request."} [HTTP 200]
+## lead: warm (asks for a quote)
+{"ok":true,"message":"Thanks! We received your request."} [HTTP 200]
+## lead: cold (vague)
+{"ok":true,"message":"Thanks! We received your request."} [HTTP 200]
+## lead: invalid (no name, bad email, short phone)
+{"ok":false,"errors":["name is required","email is not valid","phone looks too short"]} [HTTP 422]
+## lead: AI failure (mock LLM returns HTTP 500)
+{"ok":true,"message":"Thanks! We received your request."} [HTTP 200]
+## lead: honeypot filled (spam)
+{"ok":false,"errors":["spam"]} [HTTP 422]
+## lead: form-encoded, Portuguese field names
+{"ok":true,"message":"Thanks! We received your request."} [HTTP 200]
+## what reached the Sheets stand-in and Telegram mock:
+  sheet row: Ana Souza | score 88 | hot | -
+   telegram.sendMessage "<b>Hot lead: 88/100</b>\nAna Souza - Acme &amp; Filhos &lt;Ltda&gt;\nEmail: ana@acme-test.com.br\nPhone: +5511987654321\nIntent: ready to buy\n\nMock AI summary (score 88).\n\n<b>Next step:</b> Call within 1 hour"
+  sheet row: Bruno Lima | score 55 | warm | -
+  sheet row: Carla | score 25 | cold | -
+  sheet row: Elisa Prado | score 88 | hot | -
+   telegram.sendMessage "<b>Hot lead: 88/100</b>\nElisa Prado - Empresa Teste\nEmail: elisa@empresa-teste.com.br\nPhone: 21999990000\nIntent: ready to buy\n\nMock AI summary (score 88).\n\n<b>Next step:</b> Call within 1 hour"
+  sheet row: Diego | score None | needs_review | The service was not able to process your request
+   telegram.sendMessage "<b>Lead needs manual review</b> (the AI could not score it)\nDiego - diego@example.test\nMessage: MOCK_FAIL please\nError: The service was not able to process your request"
+  executions: [('51', 'success'), ('50', 'success'), ('49', 'success'), ('48', 'success'), ('47', 'success'), ('46', 'success'), ('45', 'success')]
+
+===== PAGE MONITOR =====
+## run: A - mock prices equal to the stored ones (expect: no change alert, only the 503 page alert)
+execution 52 status=success mode=webhook workflow=[TEST] Website and price change monitor (HTML extract, Data Table, Telegram alerts)
+  TEST webhook start: success outputs=[1]
+      [0] {"headers": {"host": "127.0.0.1:5679", "user-agent": "curl/8.18.0", "accept": "*/*"}, "params": {}, "query": {}, "body": {}, "webhookUrl": "http://localhost:5678/webhook/test-monitor", "executionMode": "production"}
+  Ensure data table exists: success outputs=[1]
+      [0] {"updatedAt": "2026-12-09T08:10:33.590Z", "createdAt": "2026-12-09T07:47:53.883Z", "id": "Cm2Gnmiwyo0cwIVU", "name": "page_monitor_values", "projectId": "XfZc0hAoOjNy0EMh", "project": {"id": "XfZc0hAoOjNy0EMh", "name": "Test Owner <owner@example.test>", "type": "personal", "icon": null}, "columns": [{"updatedAt": "2026
+--
+  Compare with last value: success outputs=[4]
+      [0] {"key": "http://127.0.0.1:8787/shop/product-1 | p.price", "name": "Mock product 1 - price", "url": "http://127.0.0.1:8787/shop/product-1", "value": "R$ 199,90", "checked_at": "2026-12-09T05:10:59.878-03:00", "old_value": "R$ 199,90", "new_value": "R$ 199,90", "status": "unchanged"}
+      [0] {"key": "http://127.0.0.1:8787/shop/product-2 | p.price", "name": "Mock product 2 - price", "url": "http://127.0.0.1:8787/shop/product-2", "value": "R$ 89,00", "checked_at": "2026-12-09T05:10:59.879-03:00", "old_value": "R$ 89,00", "new_value": "R$ 89,00", "status": "unchanged"}
+      [0] {"key": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html | p.price_color", "name": "A Light in the Attic - price", "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html", "value": "£51.77", "checked_at": "2026-12-09T05:10:59.880-03:00", "old_value": "£51.77", "new
+      [0] {"key": "https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html | p.instock.availability", "name": "Tipping the Velvet - stock", "url": "https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html", "value": "In stock (20 available)", "checked_at": "2026-12-09T05:10:59.881-03:00", "old_value"
+--
+  Telegram: check failed: success outputs=[1]
+      [0] {"ok": true, "result": {"message_id": 59959, "date": 1796803859, "chat": {"id": 0, "type": "private"}, "text": "<b>Could not check:</b> Mock broken page\nProblem: 503 - \"Service Unavailable\"\nhttp://127.0.0.1:8787/shop/broken"}}
+  telegram messages:
+{"t":"2026-12-09T08:10:59.959Z","kind":"telegram.sendMessage","data":{"chat_id":"YOUR_TELEGRAM_CHAT_ID","text":"<b>Could not check:</b> Mock broken page\nProblem: 503 - \"Service Unavailable\"\nhttp://127.0.0.1:8787/shop/broken","disable_web_page_preview":true,"parse_mode":"HTML"}}
+## run: B - product-1 drops to R$ 179,90, product-2 price element removed (expect: change alert + not-found alert + 503 alert)
+execution 53 status=success mode=webhook workflow=[TEST] Website and price change monitor (HTML extract, Data Table, Telegram alerts)
+  TEST webhook start: success outputs=[1]
+      [0] {"headers": {"host": "127.0.0.1:5679", "user-agent": "curl/8.18.0", "accept": "*/*"}, "params": {}, "query": {}, "body": {}, "webhookUrl": "http://localhost:5678/webhook/test-monitor", "executionMode": "production"}
+  Ensure data table exists: success outputs=[1]
+      [0] {"updatedAt": "2026-12-09T08:10:59.951Z", "createdAt": "2026-12-09T07:47:53.883Z", "id": "Cm2Gnmiwyo0cwIVU", "name": "page_monitor_values", "projectId": "XfZc0hAoOjNy0EMh", "project": {"id": "XfZc0hAoOjNy0EMh", "name": "Test Owner <owner@example.test>", "type": "personal", "icon": null}, "columns": [{"updatedAt": "2026
+--
+  Compare with last value: success outputs=[4]
+      [0] {"key": "http://127.0.0.1:8787/shop/product-1 | p.price", "name": "Mock product 1 - price", "url": "http://127.0.0.1:8787/shop/product-1", "value": "R$ 179,90", "checked_at": "2026-12-09T05:11:03.381-03:00", "old_value": "R$ 199,90", "new_value": "R$ 179,90", "status": "changed"}
+      [0] {"key": "http://127.0.0.1:8787/shop/product-2 | p.price", "name": "Mock product 2 - price", "url": "http://127.0.0.1:8787/shop/product-2", "value": "", "checked_at": "2026-12-09T05:11:03.382-03:00", "old_value": "R$ 89,00", "new_value": "", "status": "not_found"}
+      [0] {"key": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html | p.price_color", "name": "A Light in the Attic - price", "url": "https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html", "value": "£51.77", "checked_at": "2026-12-09T05:11:03.383-03:00", "old_value": "£51.77", "new
+      [0] {"key": "https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html | p.instock.availability", "name": "Tipping the Velvet - stock", "url": "https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html", "value": "In stock (20 available)", "checked_at": "2026-12-09T05:11:03.383-03:00", "old_value"
+--
+  Telegram: value changed: success outputs=[1]
+      [0] {"ok": true, "result": {"message_id": 63453, "date": 1796803863, "chat": {"id": 0, "type": "private"}, "text": "<b>Change detected:</b> Mock product 1 - price\nOld: R$ 199,90\nNew: R$ 179,90\nhttp://127.0.0.1:8787/shop/product-1"}}
+  Describe missing value: success outputs=[1]
+      [0] {"name": "Mock product 2 - price", "url": "http://127.0.0.1:8787/shop/product-2", "problem": "The selector matched nothing. The page layout may have changed."}
+  Telegram: check failed: success outputs=[1]
+      [0] {"ok": true, "result": {"message_id": 63461, "date": 1796803863, "chat": {"id": 0, "type": "private"}, "text": "<b>Could not check:</b> Mock product 2 - price\nProblem: The selector matched nothing. The page layout may have changed.\nhttp://127.0.0.1:8787/shop/product-2"}}
+  Telegram: check failed: success outputs=[1]
+      [0] {"ok": true, "result": {"message_id": 63465, "date": 1796803863, "chat": {"id": 0, "type": "private"}, "text": "<b>Could not check:</b> Mock broken page\nProblem: 503 - \"Service Unavailable\"\nhttp://127.0.0.1:8787/shop/broken"}}
+  Describe fetch error: success outputs=[1]
+      [0] {"name": "Mock broken page", "url": "http://127.0.0.1:8787/shop/broken", "problem": "503 - \"Service Unavailable\""}
+  telegram messages:
+{"t":"2026-12-09T08:11:03.453Z","kind":"telegram.sendMessage","data":{"chat_id":"YOUR_TELEGRAM_CHAT_ID","text":"<b>Change detected:</b> Mock product 1 - price\nOld: R$ 199,90\nNew: R$ 179,90\nhttp://127.0.0.1:8787/shop/product-1","disable_web_page_preview":true,"parse_mode":"HTML"}}
+{"t":"2026-12-09T08:11:03.461Z","kind":"telegram.sendMessage","data":{"chat_id":"YOUR_TELEGRAM_CHAT_ID","text":"<b>Could not check:</b> Mock product 2 - price\nProblem: The selector matched nothing. The page layout may have changed.\nhttp://127.0.0.1:8787/shop/product-2","disable_web_page_preview":true,"parse_mode":"HTML"}}
+{"t":"2026-12-09T08:11:03.465Z","kind":"telegram.sendMessage","data":{"chat_id":"YOUR_TELEGRAM_CHAT_ID","text":"<b>Could not check:</b> Mock broken page\nProblem: 503 - \"Service Unavailable\"\nhttp://127.0.0.1:8787/shop/broken","disable_web_page_preview":true,"parse_mode":"HTML"}}
+
+===== DIGEST (mock feeds) =====
+execution 54 status=success mode=webhook workflow=[TEST mock feeds] Daily RSS digest with AI summary (Telegram and email)
+  TEST webhook start: success outputs=[1]
+  Digest settings (edit me): success outputs=[1]
+  One item per feed: success outputs=[3]
+  Read RSS feed: success outputs=[7]
+  Normalize articles: success outputs=[6]
+  Only the last N hours: success outputs=[5, 1]
+  Remove duplicate articles: success outputs=[4]
+  Newest first: success outputs=[4]
+  Keep the top N: success outputs=[4]
+  Bundle articles: success outputs=[1]
+  OpenAI Chat Model: success outputs=[]
+  AI: write the digest: success outputs=[1]
+  Send to Telegram: success outputs=[1]
+  Send by email: success outputs=[1]
+{"t":"2026-12-09T08:11:05.837Z","kind":"telegram.sendMessage","data":{"chat_id":"424242","text":"MOCK DIGEST: 4 articles received.\n\n- Open-source model tops coding benchmark\n- Browser vendor ships faster JavaScript engine\n- Central bank holds interest rate\n- Small businesses adopt automation tools","disable_web_page_preview":true,"parse_mode":"HTML"}}
+{"t":"2026-12-09T08:11:05.902Z","kind":"smtp.message","data":"From: n8n digest <digest@example.com>\nTo: owner@example.test\nSubject: Daily tech digest - 09/12/2026\nMessage-ID: <e122fa18-cec7-e7bb-31ea-512d5d4e0eb9@example.com>\nContent-Transfer-Encoding: 7bit\nDate: Wed, 09 Dec 2026 08:11:05 +0000\nMIME-Version: 1.0\nContent-Type: text/plain; charset=utf-8\n\nMOCK DIGEST: 4 articles received.\n\
+
+===== DIGEST (real public feeds, LLM/Telegram/SMTP mocked) =====
+execution 55 status=success mode=webhook workflow=[TEST real feeds] Daily RSS digest with AI summary (Telegram and email)
+  TEST webhook start: success outputs=[1]
+  Digest settings (edit me): success outputs=[1]
+  One item per feed: success outputs=[3]
+  Read RSS feed: success outputs=[51]
+  Normalize articles: success outputs=[51]
+  Only the last N hours: success outputs=[40, 11]
+  Remove duplicate articles: success outputs=[40]
+  Newest first: success outputs=[40]
+  Keep the top N: success outputs=[25]
+  Bundle articles: success outputs=[1]
+  OpenAI Chat Model: success outputs=[]
+  AI: write the digest: success outputs=[1]
+  Send to Telegram: success outputs=[1]
+  Send by email: success outputs=[1]
+  prompt sent to the LLM (first 900 chars):
+Write today's digest from these 25 articles (newest first):
+
+1. AI warning from doctors as families blame ChatGPT for sons' deaths (bbc.co.uk, 2026-12-09T06:45:37.000Z)
+Families of two teenagers want more awareness of what young people may face if they treat AI as a friend.
+Link: https://www.bbc.co.uk/news/articles/cq33gp6jex61o
+
+2. Anthropic restricts new AI models over hacking fears as cyber-security warnings grow (bbc.co.uk, 2026-12-09T06:36:58.000Z)
+Tech giants have urged organisations to beef up cyber-security measures over fears of AI attacks.
+Link: https://www.bbc.co.uk/news/articles/cmg46px4gee7o
+
+3. The Intel 8087 chip: logarithm algorithms (righto.com, 2026-12-09T06:28:47.000Z)
+Article URL: http://www.righto.com/2026/12/intel-8087-logarithm-microcode.html Comments URL: https://news.ycombinator.com/item?id=50819142 Points: 32 # Comments: 5
+Link: http://www.righto.com/2026/12/int

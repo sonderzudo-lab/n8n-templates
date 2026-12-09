@@ -1,0 +1,594 @@
+{
+  "name": "Lead intake with AI qualification (webhook, LLM score, Google Sheets, Telegram)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Lead intake with AI qualification\n\nReceives leads from any website form, checks the data, lets an LLM score each lead from 0 to 100, saves every lead to Google Sheets and pings you on Telegram when a hot lead arrives.\n\n### How it works\n1. **Webhook** receives a `POST` (JSON or form-encoded) with `name`, `email`, `phone`, `company`, `message`, `source`.\n2. **Validate & normalize** trims fields, lowercases the email, cleans the phone and rejects bad requests with HTTP 422.\n3. The form gets an instant `200 OK`, then the **AI step** scores the lead against your business description.\n4. The lead is appended to **Google Sheets** and routed: hot leads and failed AI runs alert you on **Telegram**.\n\n### Setup (about 10 minutes)\n1. Open **Settings (edit me)**: describe your business and ideal customer, set the thresholds and your Telegram chat ID.\n2. **OpenAI Chat Model**: add an OpenAI credential. For Ollama, LM Studio, OpenRouter or Groq set the credential's *Base URL* (Ollama: `http://localhost:11434/v1`, any API key), then pick the model from the list or set it *By ID* (e.g. `llama3.1:8b`).\n3. **Append lead to Google Sheet**: connect Google, pick the spreadsheet and tab. Add a header row with: `received_at, name, email, phone, company, source, message, score, category, intent, summary, next_step, ai_error`.\n4. **Telegram** nodes: add a bot token from @BotFather.\n5. Publish the workflow and point your form to the **production** webhook URL.\n\nTest with:\n```\ncurl -X POST <webhook-url> -H 'Content-Type: application/json' \\\n -d '{\"name\":\"Ana\",\"email\":\"ana@example.com\",\"message\":\"We have budget for an automation project this month\"}'\n```",
+        "height": 1060,
+        "width": 560
+      },
+      "id": "4bb9bbdf-a54f-57fc-9b1a-89e4dd0270b7",
+      "name": "Sticky Note main",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1. Receive and validate\nBad requests get HTTP 422 with the list of errors. Valid ones get 200 right away, so the form never waits for the AI.",
+        "height": 460,
+        "width": 880,
+        "color": 7
+      },
+      "id": "5b7af219-2448-5d73-800c-51e0d9754524",
+      "name": "Sticky Note intake",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. AI qualification\nOnly the email *domain* is sent to the model, not the full address. If the model fails or returns bad JSON, the red error output marks the lead `needs_review` instead of losing it.",
+        "height": 620,
+        "width": 560,
+        "color": 6
+      },
+      "id": "76ce30d3-bfb2-5928-b520-691dd9a5fc36",
+      "name": "Sticky Note ai",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        700,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3. Save and notify\nEvery lead goes to the sheet. Telegram alerts only for **hot** leads and for leads the AI could not score. Warm and cold leads are only logged.",
+        "height": 900,
+        "width": 600,
+        "color": 4
+      },
+      "id": "86c15f3d-37a0-580b-9f6e-c47deda87013",
+      "name": "Sticky Note out",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "9daafc18-6b97-51a4-8a0d-d1eca828f7d7",
+      "name": "Lead form (POST)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -160,
+        40
+      ],
+      "webhookId": "71a1d399-42c2-5095-86ed-9700fde16dc7"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "297dd230-ce65-50ee-b38d-06eafb3fba5c",
+              "name": "business_description",
+              "value": "We build automations and AI assistants for small and medium businesses (n8n, WhatsApp, CRMs).",
+              "type": "string"
+            },
+            {
+              "id": "fec7c5f4-07fe-5d3b-ac56-66dabe792fc9",
+              "name": "ideal_customer",
+              "value": "Companies with 5 to 200 employees, a clear process to automate and budget for a project in the next 3 months.",
+              "type": "string"
+            },
+            {
+              "id": "cab0a323-1df1-5c7d-b0da-e331f424bfe2",
+              "name": "hot_threshold",
+              "value": 70,
+              "type": "number"
+            },
+            {
+              "id": "f92e46a2-716c-553b-aa86-0753318fdef4",
+              "name": "warm_threshold",
+              "value": 40,
+              "type": "number"
+            },
+            {
+              "id": "eec69831-c826-575a-b4ec-373eb75f7e25",
+              "name": "telegram_chat_id",
+              "value": "YOUR_TELEGRAM_CHAT_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "08eb02a3-d16e-55c0-ae27-2a3c4f195430",
+      "name": "Settings (edit me)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        20,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// accepts JSON or form-encoded bodies and common Portuguese field names\n// change REQUIRED to decide which fields are mandatory\nconst REQUIRED = ['name', 'email'];\n\nreturn $input.all().map((item) => {\n  const b = item.json.body ?? {};\n  const pick = (...keys) => {\n    for (const k of keys) {\n      const v = b[k];\n      if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();\n    }\n    return '';\n  };\n\n  const lead = {\n    name: pick('name', 'full_name', 'nome').replace(/\\s+/g, ' '),\n    email: pick('email', 'e-mail').toLowerCase(),\n    phone: pick('phone', 'telefone', 'whatsapp').replace(/[^\\d+]/g, ''),\n    company: pick('company', 'empresa'),\n    message: pick('message', 'mensagem', 'notes').slice(0, 2000),\n    source: pick('source', 'utm_source', 'origem') || 'website',\n  };\n\n  const errors = [];\n  for (const f of REQUIRED) if (!lead[f]) errors.push(`${f} is required`);\n  if (lead.email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(lead.email)) errors.push('email is not valid');\n  if (lead.phone && lead.phone.replace(/\\D/g, '').length < 8) errors.push('phone looks too short');\n  // hidden honeypot field: real people leave it empty, bots fill it\n  if (pick('website_url')) errors.push('spam');\n\n  return { json: { ...lead, received_at: new Date().toISOString(), valid: errors.length === 0, errors } };\n});\n"
+      },
+      "id": "0c9d34b6-d4a8-59d8-8932-07b58b7dd8ad",
+      "name": "Validate & normalize lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        200,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8e6d6eb3-b1c2-5de0-93f5-05f8513856ce",
+      "name": "Is the lead valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        380,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: false, errors: $json.errors } }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "3cc6a813-9a68-5abe-a9c7-5da5f5aa38c7",
+      "name": "Reply 422 (invalid data)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        560,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true, message: 'Thanks! We received your request.' } }}",
+        "options": {}
+      },
+      "id": "0c3f32f5-8ad2-59af-ac39-fa237f739577",
+      "name": "Reply 200 (received)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        560,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=New lead from the website form:\nName: {{ $json.name }}\nCompany: {{ $json.company || 'not given' }}\nEmail domain: {{ $json.email.split('@')[1] }}\nPhone given: {{ $json.phone ? 'yes' : 'no' }}\nSource: {{ $json.source }}\nMessage:\n\"\"\"\n{{ $json.message || '(empty)' }}\n\"\"\"",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=You qualify inbound sales leads for this business:\n{{ $('Settings (edit me)').first().json.business_description }}\n\nIdeal customer: {{ $('Settings (edit me)').first().json.ideal_customer }}\n\nGive a score from 0 to 100 (100 = perfect fit and ready to buy). Consider fit with the ideal customer, buying intent, urgency, budget signals and how specific the request is. Free email domains (gmail, hotmail...) and vague messages lower the score; company domains and concrete projects raise it.\nWrite \"intent\", \"summary\" and \"next_step\" in the same language as the lead's message. Be brief and factual; never invent details that are not in the lead."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "3a3656eb-fd4f-59b5-af34-d0cf71a90118",
+      "name": "AI: score & classify lead",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        760,
+        -60
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "id": "24cbf138-a6ef-5084-86fc-3b667016a7a7",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        740,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"score\": {\n      \"type\": \"integer\",\n      \"minimum\": 0,\n      \"maximum\": 100,\n      \"description\": \"0 = not a fit, 100 = ready to buy\"\n    },\n    \"intent\": {\n      \"type\": \"string\",\n      \"description\": \"What the lead wants, in a few words\"\n    },\n    \"summary\": {\n      \"type\": \"string\",\n      \"description\": \"One or two sentences for the sales team\"\n    },\n    \"next_step\": {\n      \"type\": \"string\",\n      \"description\": \"Recommended next action\"\n    }\n  },\n  \"required\": [\n    \"score\",\n    \"intent\",\n    \"summary\",\n    \"next_step\"\n  ]\n}"
+      },
+      "id": "0a9b5585-2e1c-5639-a9cf-001651adf21a",
+      "name": "Lead score schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        920,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// runs once per lead, on both the success and the error path of the AI step\nconst s = $('Settings (edit me)').first().json;\nconst lead = $('Validate & normalize lead').item.json;\nconst ai = $json.output ?? null;\n\nconst raw = ai ? Number(ai.score) : NaN;\nconst score = Number.isFinite(raw) ? Math.max(0, Math.min(100, Math.round(raw))) : null;\n\nlet category = 'needs_review';\nif (score !== null) category = score >= s.hot_threshold ? 'hot' : score >= s.warm_threshold ? 'warm' : 'cold';\n\nconst err = $json.error;\nreturn {\n  json: {\n    received_at: lead.received_at,\n    name: lead.name,\n    email: lead.email,\n    phone: lead.phone,\n    company: lead.company,\n    source: lead.source,\n    message: lead.message,\n    score,\n    category,\n    intent: ai?.intent ?? '',\n    summary: ai?.summary ?? '',\n    next_step: ai?.next_step ?? 'Review manually: the AI could not score this lead',\n    ai_error: score === null ? String(err?.message ?? err ?? 'AI returned no score') : '',\n  },\n};\n"
+      },
+      "id": "e71e3f24-b04f-5d9e-a1a3-115caa7e1631",
+      "name": "Build lead record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": ""
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "f5173c14-f94e-5779-8420-7107cda8e875",
+      "name": "Append lead to Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1340,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "hot",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "rev",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "needs_review",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Needs review"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Warm or cold"
+        }
+      },
+      "id": "9512fe37-3761-5d0a-abc4-d6847910f1ad",
+      "name": "Route by category",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1340,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Settings (edit me)').first().json.telegram_chat_id }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "text": "={{ (() => {\n  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  return [\n    '<b>Hot lead: ' + $json.score + '/100</b>',\n    esc($json.name) + ($json.company ? ' - ' + esc($json.company) : ''),\n    'Email: ' + esc($json.email),\n    $json.phone ? 'Phone: ' + esc($json.phone) : null,\n    'Intent: ' + esc($json.intent),\n    '',\n    esc($json.summary),\n    '',\n    '<b>Next step:</b> ' + esc($json.next_step),\n  ].filter((line) => line !== null).join('\\n');\n})() }}"
+      },
+      "id": "d13fb08d-f693-5f16-b6e3-7fcf9caa99f5",
+      "name": "Telegram: hot lead alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1620,
+        80
+      ],
+      "webhookId": "ac99dd8e-a2a2-59c1-905a-941d1c4f0f21"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Settings (edit me)').first().json.telegram_chat_id }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        },
+        "text": "={{ (() => {\n  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  return [\n    '<b>Lead needs manual review</b> (the AI could not score it)',\n    esc($json.name) + ' - ' + esc($json.email),\n    'Message: ' + esc($json.message.slice(0, 500)),\n    'Error: ' + esc($json.ai_error),\n  ].filter((line) => line !== null).join('\\n');\n})() }}"
+      },
+      "id": "09f5d69f-64af-51ea-bfd8-42322d89a1ba",
+      "name": "Telegram: needs manual review",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1620,
+        300
+      ],
+      "webhookId": "529c2adc-ca3f-5bfe-84f0-82fbf9f1f71f"
+    },
+    {
+      "parameters": {},
+      "id": "1e9cd30c-c675-5478-8226-6a0b949d0d24",
+      "name": "Warm or cold: sheet only",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1620,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "Lead form (POST)": {
+      "main": [
+        [
+          {
+            "node": "Settings (edit me)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings (edit me)": {
+      "main": [
+        [
+          {
+            "node": "Validate & normalize lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & normalize lead": {
+      "main": [
+        [
+          {
+            "node": "Is the lead valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is the lead valid?": {
+      "main": [
+        [
+          {
+            "node": "Reply 200 (received)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply 422 (invalid data)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply 200 (received)": {
+      "main": [
+        [
+          {
+            "node": "AI: score & classify lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI: score & classify lead",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead score schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI: score & classify lead",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: score & classify lead": {
+      "main": [
+        [
+          {
+            "node": "Build lead record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build lead record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build lead record": {
+      "main": [
+        [
+          {
+            "node": "Append lead to Google Sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route by category",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by category": {
+      "main": [
+        [
+          {
+            "node": "Telegram: hot lead alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram: needs manual review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Warm or cold: sheet only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

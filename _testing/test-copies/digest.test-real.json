@@ -1,0 +1,588 @@
+{
+  "name": "[TEST real feeds] Daily RSS digest with AI summary (Telegram and email)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Daily RSS digest with AI summary\n\nEvery morning, reads your RSS feeds, keeps only the articles from the last 24 hours, removes duplicates and asks an LLM to write a short digest in the language you choose. The digest goes to Telegram and by email.\n\n### How it works\n1. **Every day at 7:00** starts the run.\n2. **Digest settings** holds the feed list, language, time window and limits.\n3. Each feed is read; a broken feed is skipped, not fatal.\n4. Articles are cleaned (tracking parameters removed), filtered to the time window, de-duplicated by link, sorted and capped.\n5. The **LLM** writes a plain-text digest with links; it is sent to Telegram and email.\n\nIf there are no new articles, nothing is sent.\n\n### Setup (about 10 minutes)\n1. Open **Digest settings (edit me)**: feeds, `language` (e.g. `English` or `Portuguese (Brazil)`), chat ID and email address.\n2. **OpenAI Chat Model**: add an OpenAI credential, or point the credential's *Base URL* to Ollama (`http://localhost:11434/v1`, any API key) or another OpenAI-compatible API and set the model *By ID*.\n3. **Send to Telegram**: bot token from @BotFather.\n4. **Send by email**: an SMTP credential (Gmail app password, Brevo, Resend...). Delete the channel you do not need.\n5. Publish the workflow.",
+        "height": 800,
+        "width": 560
+      },
+      "id": "15445438-aa77-5cc0-aa81-295bcccfae3c",
+      "name": "Sticky Note main",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1. Collect\nFeed URLs live in one array in the settings node. Add or remove lines there.",
+        "height": 460,
+        "width": 700,
+        "color": 7
+      },
+      "id": "363c186b-8fe8-55b6-b604-77ba5734c501",
+      "name": "Sticky Note collect",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. Clean, filter and de-duplicate\nThe same story syndicated by two feeds (even with `utm_` parameters) is kept once.",
+        "height": 460,
+        "width": 880,
+        "color": 6
+      },
+      "id": "baea77f8-b73b-5b92-a0d2-12391e18527d",
+      "name": "Sticky Note clean",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3. Summarize and send\nThe prompt asks for plain text under 3,500 characters, so it fits one Telegram message (limit 4,096).",
+        "height": 620,
+        "width": 720,
+        "color": 4
+      },
+      "id": "f455274e-a1aa-5324-a61c-9447e531af28",
+      "name": "Sticky Note send",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1420,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "8deda798-7711-5f3d-b58a-babf68e9884a",
+      "name": "Every day at 7:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -160,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a5e90391-9a62-5041-a46d-d58fc686b8cb",
+              "name": "feeds",
+              "value": "[\"https://hnrss.org/frontpage\", \"https://feeds.bbci.co.uk/news/technology/rss.xml\", \"https://www.theverge.com/rss/index.xml\"]",
+              "type": "array"
+            },
+            {
+              "id": "76f2d8bd-188d-5117-8c28-62ef713a49fe",
+              "name": "language",
+              "value": "English",
+              "type": "string"
+            },
+            {
+              "id": "34892a3f-bd14-50ae-8540-547d4b182a37",
+              "name": "hours_back",
+              "value": 24,
+              "type": "number"
+            },
+            {
+              "id": "7a33b416-b481-5edb-ab4b-455f5a745045",
+              "name": "max_articles",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "bb5ae4b0-6f69-5e88-b459-c9cca850c493",
+              "name": "digest_title",
+              "value": "Daily tech digest",
+              "type": "string"
+            },
+            {
+              "id": "eec69831-c826-575a-b4ec-373eb75f7e25",
+              "name": "telegram_chat_id",
+              "value": "424242",
+              "type": "string"
+            },
+            {
+              "id": "24ceeb05-719b-5168-b937-f7b9a3f3912a",
+              "name": "email_to",
+              "value": "owner@example.test",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ca7ac118-37b0-5159-8312-f90ed02ed339",
+      "name": "Digest settings (edit me)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        20,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "feeds",
+        "options": {
+          "destinationFieldName": "feed_url"
+        }
+      },
+      "id": "72f66c26-524c-5b3f-9d21-2c6f96963c97",
+      "name": "One item per feed",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        200,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.feed_url }}",
+        "options": {}
+      },
+      "id": "21e5ad49-eee0-515c-9d5c-9ea38361a5d3",
+      "name": "Read RSS feed",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        380,
+        40
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// cleans every article and drops entries without a link, title or valid date\n// (a feed that failed to load arrives here as an item with only an \"error\")\nconst strip = (s) => String(s ?? '').replace(/<[^>]*>/g, ' ').replace(/\\s+/g, ' ').trim();\n\n// removes tracking parameters (utm_*, at_*, ref, fbclid), the #fragment and a trailing slash,\n// so the same story shared by two feeds gets the same link\nconst cleanLink = (u) => {\n  const s = String(u ?? '').trim().replace(/#.*$/, '');\n  if (!/^https?:\\/\\//i.test(s)) return '';\n  const [base, query = ''] = s.split('?');\n  const kept = query.split('&').filter((p) => p && !/^(utm_[^=]*|at_[^=]*|ref|fbclid)(=|$)/i.test(p));\n  return base.replace(/\\/$/, '') + (kept.length ? '?' + kept.join('&') : '');\n};\n\nconst out = [];\nfor (const { json: a } of $input.all()) {\n  const link = cleanLink(a.link);\n  const title = strip(a.title);\n  const date = new Date(a.isoDate || a.pubDate || '');\n  if (!link || !title || isNaN(date)) continue;\n  out.push({\n    json: {\n      title,\n      link,\n      source: link.split('/')[2].replace(/^www\\./, ''),\n      published: date.toISOString(),\n      snippet: strip(a.contentSnippet || a.content || a.summary).slice(0, 300),\n    },\n  });\n}\nreturn out;\n"
+      },
+      "id": "a67bd972-f5dd-5620-b337-39b54f9130a1",
+      "name": "Normalize articles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $json.published }}",
+              "rightValue": "={{ $now.minus({ hours: $('Digest settings (edit me)').first().json.hours_back }).toISO() }}",
+              "operator": {
+                "type": "dateTime",
+                "operation": "after"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dc28b30c-2d22-5886-9386-61c884fa724f",
+      "name": "Only the last N hours",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        740,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeDuplicateInputItems",
+        "compare": "selectedFields",
+        "fieldsToCompare": "link",
+        "options": {}
+      },
+      "id": "bd769549-a3f0-5a39-8f16-340efde977a5",
+      "name": "Remove duplicate articles",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        920,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "sortFieldsUi": {
+          "sortField": [
+            {
+              "fieldName": "published",
+              "order": "descending"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f58d596c-1258-5aaf-9d65-09387be1950a",
+      "name": "Newest first",
+      "type": "n8n-nodes-base.sort",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "maxItems": "={{ $('Digest settings (edit me)').first().json.max_articles }}"
+      },
+      "id": "1e988864-bd0f-5b97-84cf-925114ff11c8",
+      "name": "Keep the top N",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        1280,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "destinationFieldName": "articles",
+        "options": {}
+      },
+      "id": "c5b6d92e-7929-56c1-9f25-0078b5e462d2",
+      "name": "Bundle articles",
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1460,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Write today's digest from these {{ $json.articles.length }} articles (newest first):\n\n{{ $json.articles.map((a, i) => (i + 1) + '. ' + a.title + ' (' + a.source + ', ' + a.published + ')\\n' + a.snippet + '\\nLink: ' + a.link).join('\\n\\n') }}",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=You are an editor who writes a short daily news digest.\nWrite the whole digest in {{ $('Digest settings (edit me)').first().json.language }}.\nRules:\n- First line: {{ $('Digest settings (edit me)').first().json.digest_title }} - {{ $now.toFormat('dd/MM/yyyy') }}\n- Pick the most relevant stories (at most 8). Merge stories about the same event.\n- For each story: a short headline line, one or two sentences of summary, then the link on its own line.\n- End with one line that says what matters most today.\n- Plain text only: no Markdown, no HTML, no tables. Stay under 3500 characters.\n- Use only the information given. Never invent facts, numbers or quotes."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "fa2393b4-afb2-5329-96cc-bab1ab086ab5",
+      "name": "AI: write the digest",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1640,
+        40
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "responsesApiEnabled": false,
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "id": "5d10fdb4-7ed2-529d-a033-bd2b13bbb857",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1620,
+        240
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "mockOpenAi000001",
+          "name": "Mock OpenAI-compatible (local test)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Digest settings (edit me)').first().json.telegram_chat_id }}",
+        "text": "={{ $json.text.slice(0, 3800).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "b79670cc-b85e-5768-a7bd-7ee20fdc3022",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1960,
+        -60
+      ],
+      "webhookId": "b393755c-ca70-5d5d-bbf4-2e4a4fd71797",
+      "credentials": {
+        "telegramApi": {
+          "id": "mockTelegram0001",
+          "name": "Mock Telegram (local test)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n digest <digest@example.com>",
+        "toEmail": "={{ $('Digest settings (edit me)').first().json.email_to }}",
+        "subject": "={{ $('Digest settings (edit me)').first().json.digest_title }} - {{ $now.toFormat('dd/MM/yyyy') }}",
+        "emailFormat": "text",
+        "text": "={{ $json.text }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "9e532142-c578-503d-a96e-8ffe5ad0b885",
+      "name": "Send by email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1960,
+        160
+      ],
+      "webhookId": "68ae07ed-1b43-530b-9e54-ad9772f83c62",
+      "credentials": {
+        "smtp": {
+          "id": "mockSmtp00000001",
+          "name": "Mock SMTP (local test)"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "9fcd945e-d7ce-55d2-9902-81e8fce2befb",
+      "name": "TEST manual start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "path": "test-digest-real",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "558982cb-14c7-5831-a920-21de42195495",
+      "name": "TEST webhook start",
+      "webhookId": "97225d49-6bbe-559c-8254-67024317fcca",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -400,
+        460
+      ]
+    }
+  ],
+  "connections": {
+    "Every day at 7:00": {
+      "main": [
+        [
+          {
+            "node": "Digest settings (edit me)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Digest settings (edit me)": {
+      "main": [
+        [
+          {
+            "node": "One item per feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per feed": {
+      "main": [
+        [
+          {
+            "node": "Read RSS feed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read RSS feed": {
+      "main": [
+        [
+          {
+            "node": "Normalize articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize articles": {
+      "main": [
+        [
+          {
+            "node": "Only the last N hours",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only the last N hours": {
+      "main": [
+        [
+          {
+            "node": "Remove duplicate articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove duplicate articles": {
+      "main": [
+        [
+          {
+            "node": "Newest first",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Newest first": {
+      "main": [
+        [
+          {
+            "node": "Keep the top N",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep the top N": {
+      "main": [
+        [
+          {
+            "node": "Bundle articles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bundle articles": {
+      "main": [
+        [
+          {
+            "node": "AI: write the digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI: write the digest",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: write the digest": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send by email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST manual start": {
+      "main": [
+        [
+          {
+            "node": "Digest settings (edit me)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST webhook start": {
+      "main": [
+        [
+          {
+            "node": "Digest settings (edit me)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {},
+  "id": "testDigestReal01"
+}

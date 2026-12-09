@@ -1,0 +1,755 @@
+{
+  "name": "Website and price change monitor (HTML extract, Data Table, Telegram alerts)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Website and price change monitor\n\nChecks a list of web pages on a schedule, reads one value from each page (a price, a stock label, a headline) and sends a Telegram alert **only when the value changes**, showing the old and the new value. Values are stored in an n8n **Data Table**, so nothing external is needed.\n\n### How it works\n1. **Schedule** runs every 6 hours.\n2. **Pages to watch** lists the URL and CSS selector of each value.\n3. **Fetch page** + **Extract current value** read the value from the HTML.\n4. **Compare** looks up the value saved on the last run: `changed`, `unchanged`, `first_seen` or `not_found`.\n5. Changes go to Telegram; pages that fail to load or whose selector no longer matches send a \"check failed\" alert.\n\n### Setup (about 5 minutes)\n1. Edit **Pages to watch (edit me)**: name, URL and CSS selector per value. The examples use books.toscrape.com, a site made for scraping practice.\n2. Add a Telegram bot credential (from @BotFather) to both Telegram nodes and replace `YOUR_TELEGRAM_CHAT_ID`.\n3. Run once by hand: the first run only stores values (`first_seen`), no alerts.\n4. Publish the workflow.\n\nThe Data Table `page_monitor_values` is created automatically on the first run.\n\n### Customize\n- Change the interval in **Every 6 hours**.\n- Swap Telegram for Email, Slack or WhatsApp.\n- Only respect sites whose terms allow automated checks, and keep the interval reasonable.",
+        "height": 940,
+        "width": 560
+      },
+      "id": "cf6c2c20-ea6f-5015-baac-9f1fdab1f4f8",
+      "name": "Sticky Note main",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 1. Read the pages\nA page that fails to load (timeout, 4xx, 5xx) leaves through the red error output, so one bad URL does not stop the others.",
+        "height": 560,
+        "width": 920,
+        "color": 7
+      },
+      "id": "476882d8-d0b7-57c7-b466-9e95ffcafef0",
+      "name": "Sticky Note fetch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 2. Compare with the last run\nStored values live in the Data Table `page_monitor_values` (one row per URL + selector). Empty values are never saved, so a broken selector does not overwrite a good value.",
+        "height": 560,
+        "width": 560,
+        "color": 6
+      },
+      "id": "382fc5ef-3317-5ea2-9d6c-c09b0b23fe58",
+      "name": "Sticky Note cmp",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        740,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### 3. Alert\nOnly `changed` and `not_found` produce a message. `first_seen` and `unchanged` are silent.",
+        "height": 720,
+        "width": 640,
+        "color": 4
+      },
+      "id": "82f51ce5-4a10-5cf4-a517-081823617317",
+      "name": "Sticky Note alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "0c4a1b5f-36c8-56d4-89d5-610a272cae2e",
+      "name": "Every 6 hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -160,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "page_monitor_values",
+        "columns": {
+          "column": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            },
+            {
+              "name": "url",
+              "type": "string"
+            },
+            {
+              "name": "value",
+              "type": "string"
+            },
+            {
+              "name": "checked_at",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "id": "42390e0a-b1ae-562d-8374-6868f19fb93e",
+      "name": "Ensure data table exists",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// one entry per value to watch\n// selector = CSS selector of the element that holds the value (price, stock, title...)\n// tip: in Chrome, right-click the value > Inspect > right-click the element > Copy > Copy selector\nreturn [\n  {\n    name: 'A Light in the Attic - price',\n    url: 'https://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html',\n    selector: 'p.price_color',\n  },\n  {\n    name: 'Tipping the Velvet - stock',\n    url: 'https://books.toscrape.com/catalogue/tipping-the-velvet_999/index.html',\n    selector: 'p.instock.availability',\n  },\n].map((page) => ({ json: page }));\n"
+      },
+      "id": "4566226b-de42-5600-9657-3522fcf9d9c3",
+      "name": "Pages to watch (edit me)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (compatible; n8n-page-monitor/1.0)"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "html"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "73c63dd4-b8c9-5d19-b293-36cb6f239902",
+      "name": "Fetch page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        420,
+        40
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "dataPropertyName": "html",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "value",
+              "cssSelector": "={{ $('Pages to watch (edit me)').item.json.selector }}"
+            }
+          ]
+        },
+        "options": {
+          "trimValues": true,
+          "cleanUpText": true
+        }
+      },
+      "id": "55cfe9c0-4a5a-5916-bc3d-b3ff52fc2cbe",
+      "name": "Extract current value",
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [
+        600,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fc91b5ce-4131-59f3-86c2-84a8a2d3fe08",
+              "name": "key",
+              "value": "={{ $('Pages to watch (edit me)').item.json.url }} | {{ $('Pages to watch (edit me)').item.json.selector }}",
+              "type": "string"
+            },
+            {
+              "id": "70c6de25-986a-50d2-84c9-fa35fef07ee3",
+              "name": "name",
+              "value": "={{ $('Pages to watch (edit me)').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "9bf00013-ed0f-5485-a456-4aa192547802",
+              "name": "url",
+              "value": "={{ $('Pages to watch (edit me)').item.json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "f4f43192-09d9-574a-a00d-b53e0333aacd",
+              "name": "value",
+              "value": "={{ String($json.value ?? '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "2c0e241c-56b2-5912-ba12-edcfbe89763b",
+              "name": "checked_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "948ad3ac-3e8c-5e45-bcfb-c136f4fc29d5",
+      "name": "Tidy result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        800,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "value": "page_monitor_values",
+          "mode": "name"
+        },
+        "returnAll": true
+      },
+      "id": "bef09b0b-47e1-560c-9ded-a5b35c49de9f",
+      "name": "Read stored values",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        980,
+        -40
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// status: changed | unchanged | first_seen | not_found\nconst stored = new Map();\nfor (const row of $('Read stored values').all()) {\n  if (row.json.key) stored.set(row.json.key, row.json.value);\n}\n\nreturn $('Tidy result').all().map(({ json: page }) => {\n  const old_value = stored.has(page.key) ? stored.get(page.key) : null;\n  const new_value = page.value;\n  let status = 'unchanged';\n  if (!new_value) status = 'not_found';\n  else if (old_value === null) status = 'first_seen';\n  else if (old_value !== new_value) status = 'changed';\n  return { json: { ...page, old_value, new_value, status } };\n});\n"
+      },
+      "id": "150d4e38-8b5a-52a9-a810-0f410f7be68f",
+      "name": "Compare with last value",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c",
+              "leftValue": "={{ $json.value }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "33ae53aa-6bf8-56e1-898f-f1a8a4b72db2",
+      "name": "Skip empty values",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        1380,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "value": "page_monitor_values",
+          "mode": "name"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "keyValue": "={{ $json.key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "key": "={{ $json.key }}",
+            "name": "={{ $json.name }}",
+            "url": "={{ $json.url }}",
+            "value": "={{ $json.value }}",
+            "checked_at": "={{ $json.checked_at }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "key",
+              "displayName": "key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "value",
+              "displayName": "value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "checked_at",
+              "displayName": "checked_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "cc5e8b4f-2619-511e-88bb-243953cea5ae",
+      "name": "Save current value",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1580,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "ch",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "changed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Changed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "nf",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "not_found",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Value not found"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3af0294f-e440-548f-b7c4-6a4699a433c0",
+      "name": "Route by status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        1380,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "70c6de25-986a-50d2-84c9-fa35fef07ee3",
+              "name": "name",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "9bf00013-ed0f-5485-a456-4aa192547802",
+              "name": "url",
+              "value": "={{ $json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "faf653f9-cd71-5665-b8fe-43c07a981a5f",
+              "name": "problem",
+              "value": "=The selector matched nothing. The page layout may have changed.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "61b8cb2b-ebce-5e2c-9210-5933e42fdf19",
+      "name": "Describe missing value",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1580,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "70c6de25-986a-50d2-84c9-fa35fef07ee3",
+              "name": "name",
+              "value": "={{ $('Pages to watch (edit me)').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "9bf00013-ed0f-5485-a456-4aa192547802",
+              "name": "url",
+              "value": "={{ $('Pages to watch (edit me)').item.json.url }}",
+              "type": "string"
+            },
+            {
+              "id": "faf653f9-cd71-5665-b8fe-43c07a981a5f",
+              "name": "problem",
+              "value": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message || JSON.stringify($json.error)) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dc560697-b1da-593d-b680-2b083446c891",
+      "name": "Describe fetch error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        600,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ (() => {\n  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  return [\n    '<b>Change detected:</b> ' + esc($json.name),\n    'Old: ' + esc($json.old_value),\n    'New: ' + esc($json.new_value),\n    esc($json.url),\n  ].filter((line) => line !== null).join('\\n');\n})() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "86cc1c9b-6bc0-595a-bf7b-93e07d2576b4",
+      "name": "Telegram: value changed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1800,
+        60
+      ],
+      "webhookId": "9410aa12-cdfb-5462-b726-4eb149f73eff"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ (() => {\n  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n  return [\n    '<b>Could not check:</b> ' + esc($json.name),\n    'Problem: ' + esc($json.problem),\n    esc($json.url),\n  ].filter((line) => line !== null).join('\\n');\n})() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "3e9fd0bd-9005-5386-ab88-70a13a87e1f1",
+      "name": "Telegram: check failed",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1800,
+        280
+      ],
+      "webhookId": "9179fb99-46e9-58b2-a0ac-861940be9cdb"
+    }
+  ],
+  "connections": {
+    "Every 6 hours": {
+      "main": [
+        [
+          {
+            "node": "Ensure data table exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure data table exists": {
+      "main": [
+        [
+          {
+            "node": "Pages to watch (edit me)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pages to watch (edit me)": {
+      "main": [
+        [
+          {
+            "node": "Fetch page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch page": {
+      "main": [
+        [
+          {
+            "node": "Extract current value",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Describe fetch error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract current value": {
+      "main": [
+        [
+          {
+            "node": "Tidy result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tidy result": {
+      "main": [
+        [
+          {
+            "node": "Read stored values",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read stored values": {
+      "main": [
+        [
+          {
+            "node": "Compare with last value",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare with last value": {
+      "main": [
+        [
+          {
+            "node": "Skip empty values",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route by status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip empty values": {
+      "main": [
+        [
+          {
+            "node": "Save current value",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by status": {
+      "main": [
+        [
+          {
+            "node": "Telegram: value changed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Describe missing value",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe missing value": {
+      "main": [
+        [
+          {
+            "node": "Telegram: check failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe fetch error": {
+      "main": [
+        [
+          {
+            "node": "Telegram: check failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
